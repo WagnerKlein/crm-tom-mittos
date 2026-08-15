@@ -196,6 +196,8 @@ const Store = {
 
   clienteVisivel(c, u) {
     if (this.podeVerTudo(u)) return true;
+    // "Triagem": leads recém-carregados ficam só com a gerência até serem distribuídos
+    if (c.triagem) return false;
     if (u.papel === 'externo') return !c.extId || c.extId === u.id;
     if (u.papel === 'interno') return !c.intId || c.intId === u.id;
     return true;

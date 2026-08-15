@@ -366,7 +366,7 @@ const App = {
       ${cls.map(c => {
         const opps = Store.db.oportunidades.filter(o => o.clienteId === c.id);
         return `<tr>
-          <td><span class="link" onclick="App.abrirCliente(${c.id})">${esc(c.empresa)}</span></td>
+          <td><span class="link" onclick="App.abrirCliente(${c.id})">${esc(c.empresa)}</span>${c.triagem ? ' <span class="chip pendente">⚑ triagem</span>' : ''}</td>
           <td>${esc(c.cidade || '—')}</td><td>${esc(c.regiao || '—')}</td>
           <td>${esc(c.segmento || '—')}</td>
           <td>${c.extId ? esc(Store.usuario(c.extId)?.nome || '') : '<span class="muted">livre</span>'}</td>
@@ -387,6 +387,8 @@ const App = {
       <h3>🏭 ${esc(c.empresa)}</h3>
       <p class="muted">${esc(c.cidade || '')} · ${esc(c.regiao || '')} · ${esc(c.segmento || '')}</p>
       <p class="muted">Carteira — Externo: <b>${c.extId ? esc(Store.usuario(c.extId)?.nome || '') : 'livre'}</b> · Interno: <b>${c.intId ? esc(Store.usuario(c.intId)?.nome || '') : 'livre'}</b></p>
+      ${c.triagem ? `<p class="chip pendente" style="display:inline-block">⚑ Em triagem — visível só para a gerência. Atribua um vendedor para distribuir.</p>` : ''}
+      ${c.fonte ? `<p class="muted">Origem: ${esc(c.fonte)}${c.cnpj ? ' · CNPJ ' + esc(c.cnpj) : ''}</p>` : ''}
       ${c.obs ? `<p style="margin:8px 0">${esc(c.obs)}</p>` : ''}
       <div class="panel" style="margin-top:12px"><h3>👥 Contatos mapeados</h3>
         ${(c.contatos || []).length ? `<div class="table-wrap"><table><tr><th>Nome</th><th>Cargo/Função</th><th>Setor</th><th>Telefone</th><th>E-mail</th></tr>
@@ -475,6 +477,8 @@ const App = {
     let cli;
     if (id) {
       cli = Object.assign({}, Store.cliente(id), dados);
+      // ao distribuir a carteira, o lead sai da triagem e vai para o vendedor
+      if (cli.triagem && (cli.extId || cli.intId)) cli.triagem = false;
     } else {
       cli = { id: Store.novoId(), criadoEm: hoje(), ...dados };
     }
