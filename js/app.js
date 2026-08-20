@@ -1107,7 +1107,8 @@ const App = {
 
   abaFabricante() {
     const opps = this.aplicaFiltros(Store.oppsVisiveis(this.user));
-    const cards = Store.db.config.fabricantes.map(fab => {
+    const PALETA = ['#00563B', '#6FBE44', '#3E7CB1', '#E8A33D', '#6C4BA6', '#D64545', '#1E7B45', '#B55E12'];
+    const cards = Store.db.config.fabricantes.map((fab, i) => {
       const doFab = opps.filter(o => o.fabricante === fab);
       const ativas = doFab.filter(o => !o.resultado);
       const atrasados = ativas.filter(o => this.agendaDe(o) === 'vencido').length;
@@ -1117,24 +1118,74 @@ const App = {
       const segs = {};
       doFab.forEach(o => { const s = Store.cliente(o.clienteId)?.segmento; if (s) segs[s] = (segs[s] || 0) + 1; });
       const topSegs = Object.entries(segs).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-      return { fab, leads: ativas.length, atrasados, pipe: ativas.reduce((s, o) => s + (o.valor || 0), 0), principal, topSegs, total: doFab.length };
-    }).filter(c => c.total > 0);
-    return cards.length ? `<div class="cards-fab">${cards.map(c => `
-      <div class="panel fab-card">
+      return { fab, cor: PALETA[i % PALETA.length], leads: ativas.length, atrasados, pipe: ativas.reduce((s, o) => s + (o.valor || 0), 0), principal, topSegs, total: doFab.length };
+    }).filter(c => c.total > 0).sort((a, b) => b.leads - a.leads);
+
+    if (!cards.length) return '<div class="panel"><p class="muted">Nenhuma oportunidade na seleção atual.</p></div>';
+
+    const totalLeads = cards.reduce((s, c) => s + c.leads, 0) || 1;
+    const maxLeads = Math.max(...cards.map(c => c.leads), 1);
+    let acc = 0;
+    const fatias = cards.map(c => {
+      const pct = c.leads / totalLeads * 100;
+      const trecho = `${c.cor} ${acc.toFixed(2)}% ${(acc + pct).toFixed(2)}%`;
+      acc += pct;
+      return trecho;
+    }).join(', ');
+
+    return `
+    <div class="panel">
+      <h3>🏭 Resumo por Fabricante / Assunto</h3>
+      <div class="fab-resumo">
+        <div class="fab-bars">
+          ${cards.map(c => `<div class="bar-row"><div class="lbl">${esc(c.fab)}</div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.round(c.leads / maxLeads * 100)}%;background:${c.cor}"></div></div>
+            <div class="bar-val">${c.leads} leads</div></div>`).join('')}
+        </div>
+        <div class="fab-donut-wrap">
+          <div class="donut" style="background:conic-gradient(${fatias})"><div class="donut-hole"><b>${totalLeads}</b><span>leads</span></div></div>
+          <div class="donut-legend">
+            ${cards.map(c => `<div class="leg-item"><span class="dot" style="background:${c.cor}"></span>${esc(c.fab)}<b>${c.leads}</b></div>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cards-fab">${cards.map(c => `
+      <div class="panel fab-card" style="border-top:3px solid ${c.cor}">
         <div class="fab-head"><b>${esc(c.fab)}</b><span class="chip aberto">${c.leads} leads</span></div>
         <p class="fab-linha">Follow-ups atrasados: <b style="color:${c.atrasados ? 'var(--vermelho)' : 'inherit'}">${c.atrasados}</b></p>
         <p class="fab-linha">Pipeline gerado: <b>${fmtMoeda(c.pipe)}</b></p>
         <p class="fab-linha">Principal vendedor: <b>${c.principal ? esc(Store.usuario(c.principal[0])?.nome || '—') : '—'}</b></p>
         ${c.topSegs.length ? `<p class="fab-linha muted">Top segmentos: ${c.topSegs.map(s => `<span class="chip et0">${esc(s)}</span>`).join(' ')}</p>` : ''}
-      </div>`).join('')}</div>`
-      : '<div class="panel"><p class="muted">Nenhuma oportunidade na seleção atual.</p></div>';
+      </div>`).join('')}</div>`;
   },
 
   abaRanking() {
     const opps = this.aplicaFiltros(Store.oppsVisiveis(this.user));
     const linhas = this.linhasEquipe(opps);
+    const medalha = i => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
+    const rankList = (lista, getVal, lbl) => lista.length
+      ? `<div class="rank-list">${lista.slice(0, 8).map((l, i) => `
+        <div class="rank-card ${i < 3 ? 'top top' + (i + 1) : ''}">
+          <div class="rank-pos">${medalha(i)}</div>
+          <div class="avatar">${esc((l.u.nome || '?').slice(0, 1))}</div>
+          <div class="rank-nome">${esc(l.u.nome)}</div>
+          <div class="rank-valor">${getVal(l)}</div>
+          <div class="rank-lbl">${lbl}</div>
+        </div>`).join('')}</div>`
+      : '<p class="muted">Sem dados na seleção atual.</p>';
+    const porAtividade = [...linhas].sort((a, b) => b.ativas - a.ativas || b.interacoes - a.interacoes);
+    const porGanho = [...linhas].filter(l => l.valorGanho > 0).sort((a, b) => b.valorGanho - a.valorGanho);
     return `
-    <div class="panel"><h3>🏅 Ranking de colaboradores</h3>
+    <div class="grid-2 rank-grid">
+      <div class="panel"><h3>📈 Ranking de Prospecção (Atividade Comercial)</h3>
+        ${rankList(porAtividade, l => l.ativas, 'leads ativos')}
+      </div>
+      <div class="panel"><h3>💰 Ranking de Negócios Fechados (R$)</h3>
+        ${rankList(porGanho, l => fmtMoeda(l.valorGanho), 'fechado')}
+      </div>
+    </div>
+    <div class="panel"><h3>🏅 Ranking de colaboradores (detalhado)</h3>
       <div class="table-wrap"><table>
         <tr><th>#</th><th>Vendedor</th><th>Perfil</th><th>Ativas</th><th>Pipeline (R$)</th><th>Interações</th><th>Visitas</th><th>Ganhas</th><th>Perdidas</th><th>Conversão</th><th>Valor ganho</th></tr>
         ${linhas.map((l, i) => `<tr>
@@ -1144,8 +1195,7 @@ const App = {
           <td>${l.ganhas}</td><td>${l.perdidas}</td>
           <td>${fmtPct(l.conv)}</td><td><b>${fmtMoeda(l.valorGanho)}</b></td></tr>`).join('')}
       </table></div>
-    </div>
-    ${this.abaRankingResumo(linhas)}`;
+    </div>`;
   },
 
   abaIndividual() {
