@@ -284,6 +284,13 @@ const App = {
 
   setClienteCotBusca(v) { this.cotClienteId = v; this.go('cotacoes'); },
 
+  // resolve o nome digitado no campo de busca (datalist) para o id do cliente
+  buscarClienteCot(nome) {
+    const alvo = (nome || '').trim().toLowerCase();
+    const c = alvo ? Store.clientesVisiveis(this.user).find(c => c.empresa.toLowerCase() === alvo) : null;
+    this.setClienteCotBusca(c ? c.id : '');
+  },
+
   setMesPedidos(v) { this.mesPedidosCot = v; this.go('cotacoes'); },
 
   filtrosHTML(opts = {}) {
@@ -892,14 +899,16 @@ const App = {
           }).join('')}</table></div>`
           : '<p class="muted">Nenhuma cotação em aberto para este cliente. ✅</p>'}`;
     }
+    const clienteSel = cid ? Store.cliente(cid) : null;
     return `<div class="panel">
       <h3>🔍 Consulta isolada — cotações em aberto por cliente</h3>
-      <p class="muted" style="margin-bottom:8px">Escolha um cliente para ver quantas cotações estão em aberto e priorizar o acompanhamento das mais antigas.</p>
+      <p class="muted" style="margin-bottom:8px">Digite o nome do cliente para ver quantas cotações estão em aberto e priorizar o acompanhamento das mais antigas.</p>
       <div class="fg" style="max-width:420px">
-        <select onchange="App.setClienteCotBusca(this.value)">
-          <option value="">— Selecione um cliente —</option>
-          ${clientes.map(c => `<option value="${c.id}" ${String(c.id) === String(cid) ? 'selected' : ''}>${esc(c.empresa)}</option>`).join('')}
-        </select>
+        <input type="text" list="dl-clientes-cot" placeholder="Buscar cliente..."
+          value="${esc(clienteSel?.empresa || '')}" onchange="App.buscarClienteCot(this.value)">
+        <datalist id="dl-clientes-cot">
+          ${clientes.map(c => `<option value="${esc(c.empresa)}">`).join('')}
+        </datalist>
       </div>
       ${resultado}
     </div>`;
