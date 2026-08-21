@@ -6,6 +6,8 @@ const App = {
   user: null,
   rota: 'painel',
   filtros: { resp: '', fab: '', seg: '', reg: '', etapa: '' },
+  cotClienteId: '',
+  mesPedidosCot: '',
 
   init() {
     Store.init();
@@ -248,6 +250,13 @@ const App = {
       (Store.podeVerTudo(this.user) || l.responsavelId === this.user.id));
   },
 
+  // oportunidades em que o usuário logado é quem executa o próximo contato, vencidas ou que vencem hoje
+  meusProximosContatos() {
+    return this.oppsAtivas().filter(o => (o.execProxId || o.responsavelId) === this.user.id
+      && ['vencido', 'hoje'].includes(this.agendaDe(o)))
+      .sort((a, b) => (a.proximoContato || '').localeCompare(b.proximoContato || ''));
+  },
+
   updateAlertas() {
     const venc = this.oppsAtivas().filter(o => this.agendaDe(o) === 'vencido').length;
     const hj = this.oppsAtivas().filter(o => this.agendaDe(o) === 'hoje').length;
@@ -272,6 +281,10 @@ const App = {
   },
 
   setFiltro(k, v) { this.filtros[k] = v; this.go(this.rota); },
+
+  setClienteCotBusca(v) { this.cotClienteId = v; this.go('cotacoes'); },
+
+  setMesPedidos(v) { this.mesPedidosCot = v; this.go('cotacoes'); },
 
   filtrosHTML(opts = {}) {
     const cfg = Store.db.config, f = this.filtros;
@@ -517,6 +530,7 @@ const App = {
     <div class="page-head"><h2>📈 Funil de Oportunidades</h2><span class="spacer"></span>
       <button class="btn btn-accent" onclick="App.novaOportunidade()">＋ Nova Oportunidade</button></div>
     ${this.filtrosHTML()}
+    ${this.secaoAlertaProximoContato()}
     <div class="kanban">
       ${cfg.etapas.map(et => {
         const lista = ativas.filter(o => o.etapa === et);
@@ -528,12 +542,14 @@ const App = {
           <div class="kcol-total">${fmtMoeda(total)}</div>
           ${lista.map(o => {
             const ag = this.agendaDe(o);
+            const meu = (o.execProxId || o.responsavelId) === this.user.id;
             return `<div class="kcard ${ag === 'vencido' ? 'atrasado' : ''}" onclick="App.abrirOpp(${o.id})">
               <div class="t">${esc(o.titulo)}</div>
               <div class="m">${esc(Store.cliente(o.clienteId)?.empresa || '')}</div>
               <div class="v">${fmtMoeda(o.valor)}</div>
               <div class="m">${esc(Store.usuario(o.responsavelId)?.nome || '')} · ${esc(o.fabricante || '')}</div>
-              ${ag === 'vencido' ? '<div class="m" style="color:var(--vermelho)">⚠ follow-up vencido</div>' : ''}
+              ${ag === 'vencido' ? `<div class="m" style="color:var(--vermelho)">⚠ follow-up vencido${meu ? ' — é com você!' : ''}</div>` : ''}
+              ${ag === 'hoje' ? `<div class="m" style="color:var(--laranja)">🔔 contato hoje${meu ? ' — é com você!' : ''}</div>` : ''}
               <div class="kmove" onclick="event.stopPropagation()">
                 <label class="kmove-lbl">Mover etapa:</label>
                 <select onchange="App.moverOppPara(${o.id}, this.value)">
@@ -794,15 +810,26 @@ const App = {
     const abertas = cots.filter(c => c.status === 'Aberto' || c.status === 'Pendente');
     const totAb = abertas.reduce((s, c) => s + (c.valor || 0), 0);
     const pedidos = cots.filter(c => c.status === 'Pedido');
+    const mesSel = this.mesPedidosCot || hoje().slice(0, 7);
+    const pedidosMes = pedidos.filter(c => this.dataConversaoCot(c).startsWith(mesSel));
+    const [ymMes, mmMes] = mesSel.split('-');
+    const labelMes = new Date(+ymMes, +mmMes - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     return `
     <div class="page-head"><h2>📄 Controle de Cotações</h2><span class="spacer"></span>
       <button class="btn btn-accent" onclick="App.modalCotacao()">＋ Nova Cotação</button></div>
     ${this.filtrosHTML()}
     <div class="cards">
       <div class="kpi"><div class="label">Em aberto / pendentes</div><div class="valor">${abertas.length}</div><div class="extra">${fmtMoeda(totAb)}</div></div>
-      <div class="kpi"><div class="label">Pedidos convertidos</div><div class="valor">${pedidos.length}</div><div class="extra">${fmtMoeda(pedidos.reduce((s, c) => s + (c.valor || 0), 0))}</div></div>
+      <div class="kpi">
+        <div class="label" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">Pedidos do mês
+          <input type="month" value="${mesSel}" onchange="App.setMesPedidos(this.value)" style="padding:2px 4px;border:1px solid var(--borda);border-radius:6px;font-size:.72rem">
+        </div>
+        <div class="valor">${pedidosMes.length}</div>
+        <div class="extra">${fmtMoeda(pedidosMes.reduce((s, c) => s + (c.valor || 0), 0))} em ${esc(labelMes)} · ${pedidos.length} pedidos no total</div>
+      </div>
       <div class="kpi ${abertas.filter(c => c.validade && c.validade < hoje()).length ? 'alerta' : ''}"><div class="label">Vencidas s/ resposta</div><div class="valor">${abertas.filter(c => c.validade && c.validade < hoje()).length}</div><div class="extra">renegociar validade</div></div>
     </div>
+    ${this.secaoConsultaClienteCot()}
     ${cots.length ? `<div class="panel"><div class="table-wrap"><table>
       <tr><th>Número</th><th>Cliente</th><th>Fabricante</th><th>Responsável</th><th>Valor</th><th>Envio</th><th>Validade</th><th>Status</th><th></th></tr>
       ${cots.map(ct => {
@@ -825,9 +852,57 @@ const App = {
   mudarStatusCot(id, status) {
     const ct = Store.db.cotacoes.find(c => c.id === id);
     ct.status = status;
+    if (status === 'Pedido' && !ct.dataPedido) ct.dataPedido = hoje();
     Store.upsert('cotacoes', ct);
     this.toast(`📄 ${ct.numero} → ${status}${status === 'Pedido' ? ' 🏆' : ''}`);
     this.go('cotacoes');
+  },
+
+  // data em que a cotação virou pedido; cotações antigas (sem esse carimbo) usam o envio como aproximação
+  dataConversaoCot(c) { return c.dataPedido || c.dataEnvio || ''; },
+
+  // pesquisa isolada (independente dos filtros gerais): cotações em aberto de um cliente específico,
+  // ordenadas da mais antiga para a mais nova — facilita cobrar as mais atrasadas primeiro
+  secaoConsultaClienteCot() {
+    const clientes = Store.clientesVisiveis(this.user).slice().sort((a, b) => a.empresa.localeCompare(b.empresa));
+    const cid = this.cotClienteId;
+    let resultado = '';
+    if (cid) {
+      const cliente = Store.cliente(cid);
+      const abertas = Store.db.cotacoes.filter(c => String(c.clienteId) === String(cid)
+        && Store.cotVisivel(c, this.user)
+        && (c.status === 'Aberto' || c.status === 'Pendente'))
+        .sort((a, b) => (a.dataEnvio || '').localeCompare(b.dataEnvio || ''));
+      resultado = `
+        <p class="muted" style="margin:10px 0 6px"><b>${esc(cliente?.empresa || '—')}</b> tem <b>${abertas.length}</b> cotaç${abertas.length === 1 ? 'ão aberta' : 'ões abertas'}${abertas.length ? ' — da mais antiga para a mais nova:' : '.'}</p>
+        ${abertas.length ? `<div class="table-wrap"><table><tr><th>Número</th><th>Fabricante</th><th>Valor</th><th>Envio</th><th>Validade</th><th>Dias em aberto</th><th>Responsável</th><th></th></tr>
+          ${abertas.map(c => {
+            const dias = c.dataEnvio ? diasEntre(c.dataEnvio, hoje()) : null;
+            const sev = dias === null ? '' : dias > 15 ? 'vencido' : dias > 7 ? 'hoje' : 'prox';
+            return `<tr>
+              <td><b>${esc(c.numero)}</b></td>
+              <td>${esc(c.fabricante || '—')}</td>
+              <td>${fmtMoeda(c.valor)}</td>
+              <td>${fmtData(c.dataEnvio)}</td>
+              <td>${fmtData(c.validade)}</td>
+              <td>${dias === null ? '—' : `<span class="chip ${sev}">${dias}d</span>`}</td>
+              <td>${esc(Store.usuario(c.responsavelId)?.nome || '—')}</td>
+              <td><button class="btn btn-sm btn-ghost" onclick="App.modalCotacao(${c.id})">✎</button></td>
+            </tr>`;
+          }).join('')}</table></div>`
+          : '<p class="muted">Nenhuma cotação em aberto para este cliente. ✅</p>'}`;
+    }
+    return `<div class="panel">
+      <h3>🔍 Consulta isolada — cotações em aberto por cliente</h3>
+      <p class="muted" style="margin-bottom:8px">Escolha um cliente para ver quantas cotações estão em aberto e priorizar o acompanhamento das mais antigas.</p>
+      <div class="fg" style="max-width:420px">
+        <select onchange="App.setClienteCotBusca(this.value)">
+          <option value="">— Selecione um cliente —</option>
+          ${clientes.map(c => `<option value="${c.id}" ${String(c.id) === String(cid) ? 'selected' : ''}>${esc(c.empresa)}</option>`).join('')}
+        </select>
+      </div>
+      ${resultado}
+    </div>`;
   },
 
   modalCotacao(id, oppId) {
@@ -984,6 +1059,25 @@ const App = {
           <td style="white-space:nowrap"><button class="btn btn-sm btn-accent" onclick="App.concluirLembrete(${l.id})">✓ Concluir</button> ${this.linkGoogleAgenda(l.titulo, l.dataLimite, 'Responsável: ' + (Store.usuario(l.responsavelId)?.nome || ''))}</td></tr>`;
         }).join('')}</table></div>`
         : '<p class="muted">Nenhum lembrete ativo. Use "＋ Criar Lembrete / Alerta" para compromissos avulsos.</p>'}
+    </div>`;
+  },
+
+  // alerta/lembrete pessoal exibido na aba Funil, para quem executa o próximo contato
+  secaoAlertaProximoContato() {
+    const lista = this.meusProximosContatos();
+    if (!lista.length) return '';
+    const venc = lista.filter(o => this.agendaDe(o) === 'vencido').length;
+    return `<div class="panel agenda-sec" style="border-left:4px solid var(--vermelho)">
+      <h3>🔔 Seu lembrete de próximo contato <span class="chip ${venc ? 'vencido' : 'hoje'}">${lista.length}</span></h3>
+      <p class="muted" style="margin-bottom:8px">Oportunidades em que <b>você</b> é responsável pelo próximo contato — vencidas ou que vencem hoje.</p>
+      <div class="table-wrap"><table><tr><th>Oportunidade</th><th>Cliente</th><th>Situação</th><th>Próximo contato</th><th></th></tr>
+        ${lista.map(o => `<tr>
+          <td><span class="link" onclick="App.abrirOpp(${o.id})">${esc(o.titulo)}</span></td>
+          <td>${esc(Store.cliente(o.clienteId)?.empresa || '—')}</td>
+          <td><span class="chip ${this.agendaDe(o)}">${this.agendaDe(o) === 'vencido' ? 'Vencido' : 'Hoje'}</span></td>
+          <td><b>${fmtData(o.proximoContato)}</b></td>
+          <td style="white-space:nowrap"><button class="btn btn-sm btn-accent" onclick="App.modalInteracao(null,${o.id})">Registrar contato</button> ${this.linkGoogleAgenda('Follow-up ' + o.titulo, o.proximoContato, 'Cliente: ' + (Store.cliente(o.clienteId)?.empresa || ''))}</td>
+        </tr>`).join('')}</table></div>
     </div>`;
   },
 
@@ -1296,6 +1390,10 @@ const App = {
     const fechadas = ganhas.length + opps.filter(o => o.resultado === 'perdido').length;
     const ticket = ganhas.length ? ganhas.reduce((s, o) => s + (o.valor || 0), 0) / ganhas.length : 0;
 
+    const cotsVis = this.aplicaFiltros(Store.db.cotacoes.filter(c => Store.cotVisivel(c, this.user)));
+    const pedidosMes = cotsVis.filter(c => c.status === 'Pedido' && this.dataConversaoCot(c).startsWith(mesAtual));
+    const valorPedidosMes = pedidosMes.reduce((s, c) => s + (c.valor || 0), 0);
+
     // evolução 6 meses
     const meses = [];
     for (let k = 5; k >= 0; k--) {
@@ -1328,6 +1426,7 @@ const App = {
       <div class="kpi ${realizadoMes >= meta ? '' : 'aviso'}"><div class="label">Meta × realizado (mês)</div><div class="valor">${fmtPct(meta ? realizadoMes / meta : 0)}</div><div class="extra">${fmtMoeda(realizadoMes)} de ${fmtMoeda(meta)}</div></div>
       <div class="kpi"><div class="label">Conversão geral</div><div class="valor">${fmtPct(fechadas ? ganhas.length / fechadas : 0)}</div><div class="extra">${ganhas.length} ganhas / ${fechadas} fechadas</div></div>
       <div class="kpi"><div class="label">Ticket médio</div><div class="valor">${fmtMoeda(ticket)}</div><div class="extra">por oportunidade ganha</div></div>
+      <div class="kpi"><div class="label">📦 Pedidos do mês</div><div class="valor">${pedidosMes.length}</div><div class="extra">${fmtMoeda(valorPedidosMes)} convertidos</div></div>
     </div>
     <div class="grid-2">
       <div class="panel"><h3>📅 Evolução mensal (valor ganho)</h3>
