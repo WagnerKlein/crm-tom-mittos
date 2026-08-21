@@ -656,7 +656,9 @@ const App = {
     Store.upsert('oportunidades', opp);
     this.fecharModal();
     this.go('pipeline');
-    this.toast('💾 Oportunidade salva!');
+    const exec = opp.execProxId && opp.execProxId !== this.user.id
+      && ['vencido', 'hoje'].includes(this.agendaDe(opp)) ? Store.usuario(opp.execProxId) : null;
+    this.toast(exec ? `💾 Salvo! 🔔 Alerta de próximo contato gerado para ${exec.nome}` : '💾 Oportunidade salva!');
   },
 
   excluirOpp(id) {

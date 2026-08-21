@@ -213,6 +213,9 @@ const Store = {
   oppVisivel(o, u) {
     if (this.podeVerTudo(u)) return true;
     if (o.responsavelId === u.id) return true;
+    // quem foi escolhido para executar o próximo contato precisa ver a oportunidade,
+    // mesmo que não seja o responsável nem dono da carteira do cliente
+    if (o.execProxId === u.id) return true;
     return this.naMinhaCarteira(this.cliente(o.clienteId), u);
   },
 
