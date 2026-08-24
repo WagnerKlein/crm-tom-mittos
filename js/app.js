@@ -411,8 +411,8 @@ const App = {
       ${c.fonte ? `<p class="muted">Origem: ${esc(c.fonte)}${c.cnpj ? ' · CNPJ ' + esc(c.cnpj) : ''}</p>` : ''}
       ${c.obs ? `<p style="margin:8px 0">${esc(c.obs)}</p>` : ''}
       <div class="panel" style="margin-top:12px"><h3>👥 Contatos mapeados</h3>
-        ${(c.contatos || []).length ? `<div class="table-wrap"><table><tr><th>Nome</th><th>Cargo/Função</th><th>Setor</th><th>Telefone</th><th>E-mail</th></tr>
-          ${c.contatos.map(ct => `<tr><td>${esc(ct.nome)}</td><td>${esc(ct.cargo || '—')}</td><td>${esc(ct.setor || '—')}</td><td>${esc(ct.telefone || '—')}</td><td>${esc(ct.email || '—')}</td></tr>`).join('')}</table></div>`
+        ${(c.contatos || []).length ? `<div class="table-wrap"><table><tr><th>Nome</th><th>Cargo/Função</th><th>Setor</th><th>Telefone</th><th>E-mail</th><th>LinkedIn</th></tr>
+          ${c.contatos.map(ct => `<tr><td>${esc(ct.nome)}</td><td>${esc(ct.cargo || '—')}</td><td>${esc(ct.setor || '—')}</td><td>${esc(ct.telefone || '—')}</td><td>${esc(ct.email || '—')}</td><td>${ct.linkedin ? `<a href="${esc(ct.linkedin)}" target="_blank" rel="noopener">🔗 perfil</a>` : '—'}</td></tr>`).join('')}</table></div>`
           : '<p class="muted">Nenhum contato mapeado.</p>'}
       </div>
       <div class="panel"><h3>📈 Oportunidades</h3>
@@ -465,6 +465,7 @@ const App = {
       <select class="ct-setor"><option value=""></option>${setores}</select>
       <input placeholder="Telefone" class="ct-tel" value="${esc(ct.telefone || '')}">
       <input placeholder="E-mail" class="ct-email" value="${esc(ct.email || '')}">
+      <input placeholder="LinkedIn" class="ct-linkedin" value="${esc(ct.linkedin || '')}">
       <button class="btn-icon" title="Remover" onclick="this.parentElement.remove()">🗑</button>
     </div>`;
   },
@@ -481,7 +482,8 @@ const App = {
       cargo: r.querySelector('.ct-cargo').value.trim(),
       setor: r.querySelector('.ct-setor').value,
       telefone: r.querySelector('.ct-tel').value.trim(),
-      email: r.querySelector('.ct-email').value.trim()
+      email: r.querySelector('.ct-email').value.trim(),
+      linkedin: r.querySelector('.ct-linkedin').value.trim()
     })).filter(ct => ct.nome);
     const dados = {
       empresa, cidade: document.getElementById('f_cidade').value.trim(),
@@ -1480,9 +1482,9 @@ const App = {
     Store.db.clientes.forEach(c => {
       if ((c.contatos || []).length) c.contatos.forEach(ct => rows.push({
         Empresa: c.empresa, Cidade: c.cidade, Regiao: c.regiao, Segmento: c.segmento,
-        Contato: ct.nome, Setor: ct.setor, Telefone: ct.telefone, Email: ct.email
+        Contato: ct.nome, Setor: ct.setor, Telefone: ct.telefone, Email: ct.email, LinkedIn: ct.linkedin
       }));
-      else rows.push({ Empresa: c.empresa, Cidade: c.cidade, Regiao: c.regiao, Segmento: c.segmento, Contato: '', Setor: '', Telefone: '', Email: '' });
+      else rows.push({ Empresa: c.empresa, Cidade: c.cidade, Regiao: c.regiao, Segmento: c.segmento, Contato: '', Setor: '', Telefone: '', Email: '', LinkedIn: '' });
     });
     rows.length ? Store.exportCSV(rows, 'Clientes') : this.toast('Nada para exportar');
   },

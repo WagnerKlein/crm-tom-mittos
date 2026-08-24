@@ -229,7 +229,7 @@ td .link:hover { text-decoration: underline; }
 }
 .fg input:focus, .fg select:focus, .fg textarea:focus { outline: none; border-color: var(--lime); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
-.contato-row { display: grid; grid-template-columns: 1.1fr 1fr .9fr .9fr 1.2fr auto; gap: 6px; margin-bottom: 6px; }
+.contato-row { display: grid; grid-template-columns: 1.1fr 1fr .9fr .9fr 1.2fr 1.1fr auto; gap: 6px; margin-bottom: 6px; }
 .contato-row input, .contato-row select { padding: 7px 9px; border: 1px solid var(--borda); border-radius: 8px; font-size: .8rem; }
 
 /* ===== DITADO POR VOZ ===== */
