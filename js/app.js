@@ -291,6 +291,25 @@ const App = {
     this.setClienteCotBusca(c ? c.id : '');
   },
 
+  // campo de cliente com busca por digitação (input + datalist) para uso em formulários de modal.
+  // mantém um input hidden com o id original (idBase) guardando o clienteId, para não
+  // mexer no restante do código que lê document.getElementById(idBase).value ao salvar.
+  campoClienteBusca(idBase, clienteId) {
+    const clientes = Store.clientesVisiveis(this.user).slice().sort((a, b) => a.empresa.localeCompare(b.empresa));
+    const sel = clienteId ? Store.cliente(clienteId) : null;
+    return `<input type="text" list="dl_${idBase}" placeholder="Buscar cliente..."
+        value="${esc(sel?.empresa || '')}" onchange="App.resolveClienteCampo('${idBase}', this.value)">
+      <input type="hidden" id="${idBase}" value="${clienteId || ''}">
+      <datalist id="dl_${idBase}">${clientes.map(c => `<option value="${esc(c.empresa)}">`).join('')}</datalist>`;
+  },
+
+  resolveClienteCampo(idBase, nome) {
+    const alvo = (nome || '').trim().toLowerCase();
+    const c = alvo ? Store.clientesVisiveis(this.user).find(c => c.empresa.toLowerCase() === alvo) : null;
+    document.getElementById(idBase).value = c ? c.id : '';
+    if (idBase === 'i_cliente') this.syncOppsDoCliente();
+  },
+
   setMesPedidos(v) { this.mesPedidosCot = v; this.go('cotacoes'); },
 
   filtrosHTML(opts = {}) {
@@ -611,7 +630,7 @@ const App = {
       <h3>${id ? '✎ Editar' : '＋ Nova'} Oportunidade</h3>
       <div class="form-grid">
         <div class="fg full"><label>Título / Descrição *</label><input id="o_titulo" value="${esc(o.titulo || '')}" placeholder="Ex.: Reforma de cilindros — frota CAT"></div>
-        <div class="fg"><label>Cliente *</label><select id="o_cliente">${Store.clientesVisiveis(this.user).map(c => `<option value="${c.id}" ${c.id === o.clienteId ? 'selected' : ''}>${esc(c.empresa)}</option>`).join('')}</select></div>
+        <div class="fg"><label>Cliente *</label>${this.campoClienteBusca('o_cliente', o.clienteId)}</div>
         <div class="fg"><label>Fabricante / Linha</label><select id="o_fab"><option value=""></option>${opts(cfg.fabricantes, o.fabricante)}</select></div>
         <div class="fg"><label>Responsável</label><select id="o_resp">${vendedores.map(u => `<option value="${u.id}" ${u.id === (o.responsavelId || this.user.id) ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
         <div class="fg"><label>Etapa</label><select id="o_etapa">${opts(cfg.etapas, o.etapa || cfg.etapas[0])}</select></div>
@@ -633,9 +652,11 @@ const App = {
   salvarOpp(id) {
     const titulo = document.getElementById('o_titulo').value.trim();
     if (!titulo) return this.toast('⚠️ Informe o título');
+    const clienteId = +document.getElementById('o_cliente').value;
+    if (!clienteId) return this.toast('⚠️ Selecione um cliente válido da lista');
     const dados = {
       titulo,
-      clienteId: +document.getElementById('o_cliente').value,
+      clienteId,
       fabricante: document.getElementById('o_fab').value,
       responsavelId: document.getElementById('o_resp').value,
       etapa: document.getElementById('o_etapa').value,
@@ -763,7 +784,7 @@ const App = {
       <div class="form-grid">
         <div class="fg"><label>Data</label><input id="i_data" type="date" value="${hoje()}"></div>
         <div class="fg"><label>Tipo *</label><select id="i_tipo">${cfg.tiposInteracao.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
-        <div class="fg"><label>Cliente *</label><select id="i_cliente" onchange="App.syncOppsDoCliente()">${Store.clientesVisiveis(this.user).map(c => `<option value="${c.id}" ${opp && c.id === opp.clienteId ? 'selected' : ''}>${esc(c.empresa)}</option>`).join('')}</select></div>
+        <div class="fg"><label>Cliente *</label>${this.campoClienteBusca('i_cliente', opp?.clienteId)}</div>
         <div class="fg"><label>Oportunidade (opcional)</label><select id="i_opp"></select></div>
         <div class="fg full"><label>Descrição * <button type="button" class="btn-mic" title="Ditar por voz" onclick="App.ditar('i_desc', this)">🎤</button></label><textarea id="i_desc" rows="3" placeholder="O que foi tratado? (ou toque no microfone e fale)"></textarea></div>
         <div class="fg full"><label>Relatório de visita / comentários <button type="button" class="btn-mic" title="Ditar por voz" onclick="App.ditar('i_rel', this)">🎤</button> <button type="button" class="btn-mic" title="Limpar ruídos e organizar em tópicos" onclick="App.organizarTexto('i_rel')">✨ Organizar</button></label><textarea id="i_rel" rows="5" placeholder="Detalhe a visita: quem recebeu, necessidades levantadas, equipamentos vistos, próximos passos... (ou dite por voz e toque em ✨ Organizar)"></textarea></div>
@@ -789,12 +810,14 @@ const App = {
   salvarInteracao() {
     const desc = document.getElementById('i_desc').value.trim();
     if (!desc) return this.toast('⚠️ Descreva a interação');
+    const clienteId = +document.getElementById('i_cliente').value;
+    if (!clienteId) return this.toast('⚠️ Selecione um cliente válido da lista');
     const data = document.getElementById('i_data').value;
     const oppId = +document.getElementById('i_opp').value || null;
     const int = {
       id: Store.novoId(), data,
       tipo: document.getElementById('i_tipo').value,
-      clienteId: +document.getElementById('i_cliente').value,
+      clienteId,
       oppId, descricao: desc,
       relatorio: document.getElementById('i_rel').value.trim(),
       responsavelId: document.getElementById('i_resp').value,
@@ -927,7 +950,7 @@ const App = {
     this.modal(`
       <h3>${id ? '✎ Editar' : '＋ Nova'} Cotação ${ct.numero ? `<span class="muted">${esc(ct.numero)}</span>` : ''}</h3>
       <div class="form-grid">
-        <div class="fg"><label>Cliente *</label><select id="c_cliente">${Store.clientesVisiveis(this.user).map(c => `<option value="${c.id}" ${(opp ? c.id === opp.clienteId : c.id === ct.clienteId) ? 'selected' : ''}>${esc(c.empresa)}</option>`).join('')}</select></div>
+        <div class="fg"><label>Cliente *</label>${this.campoClienteBusca('c_cliente', opp ? opp.clienteId : ct.clienteId)}</div>
         <div class="fg"><label>Oportunidade vinculada</label><select id="c_opp"><option value="">— nenhuma —</option>
           ${Store.oppsVisiveis(this.user).filter(o => !o.resultado).map(o => `<option value="${o.id}" ${o.id === (oppId || ct.oppId) ? 'selected' : ''}>${esc(o.titulo)}</option>`).join('')}</select></div>
         <div class="fg"><label>Fabricante / Linha</label><select id="c_fab"><option value=""></option>${cfg.fabricantes.map(x => `<option ${x === (ct.fabricante || opp?.fabricante) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
@@ -948,8 +971,10 @@ const App = {
   async salvarCotacao(id) {
     const valor = +document.getElementById('c_valor').value;
     if (!valor) return this.toast('⚠️ Informe o valor');
+    const clienteId = +document.getElementById('c_cliente').value;
+    if (!clienteId) return this.toast('⚠️ Selecione um cliente válido da lista');
     const dados = {
-      clienteId: +document.getElementById('c_cliente').value,
+      clienteId,
       oppId: +document.getElementById('c_opp').value || null,
       fabricante: document.getElementById('c_fab').value,
       responsavelId: document.getElementById('c_resp').value,
