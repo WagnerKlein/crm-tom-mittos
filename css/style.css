@@ -232,6 +232,18 @@ td .link:hover { text-decoration: underline; }
 .contato-row { display: grid; grid-template-columns: 1.1fr 1fr .9fr .9fr 1.2fr 1.1fr auto; gap: 6px; margin-bottom: 6px; }
 .contato-row input, .contato-row select { padding: 7px 9px; border: 1px solid var(--borda); border-radius: 8px; font-size: .8rem; }
 
+/* ===== BUSCA DE CLIENTE (lista tipo filtro de Excel) ===== */
+.busca-cliente-wrap { position: relative; }
+.busca-cliente-lista {
+  display: none; position: absolute; top: calc(100% + 3px); left: 0; right: 0;
+  background: var(--card); border: 1px solid var(--borda); border-radius: 9px;
+  max-height: 220px; overflow-y: auto; z-index: 350; box-shadow: var(--sombra);
+}
+.busca-cliente-lista.show { display: block; }
+.busca-cliente-lista .item { padding: 8px 11px; font-size: .85rem; cursor: pointer; }
+.busca-cliente-lista .item:hover { background: #EEF5EC; }
+.busca-cliente-lista .vazio { padding: 8px 11px; font-size: .8rem; color: var(--muted); }
+
 /* ===== DITADO POR VOZ ===== */
 .btn-mic {
   border: 1px solid var(--borda); background: var(--fundo); border-radius: 8px;

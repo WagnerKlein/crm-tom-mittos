@@ -284,29 +284,69 @@ const App = {
 
   setClienteCotBusca(v) { this.cotClienteId = v; this.go('cotacoes'); },
 
-  // resolve o nome digitado no campo de busca (datalist) para o id do cliente
-  buscarClienteCot(nome) {
-    const alvo = (nome || '').trim().toLowerCase();
-    const c = alvo ? Store.clientesVisiveis(this.user).find(c => c.empresa.toLowerCase() === alvo) : null;
-    this.setClienteCotBusca(c ? c.id : '');
-  },
-
-  // campo de cliente com busca por digitação (input + datalist) para uso em formulários de modal.
+  // campo de cliente com busca por digitação para uso em formulários de modal: mostra uma
+  // lista filtrada (estilo filtro de Excel) abaixo do campo conforme o usuário digita.
   // mantém um input hidden com o id original (idBase) guardando o clienteId, para não
   // mexer no restante do código que lê document.getElementById(idBase).value ao salvar.
   campoClienteBusca(idBase, clienteId) {
-    const clientes = Store.clientesVisiveis(this.user).slice().sort((a, b) => a.empresa.localeCompare(b.empresa));
     const sel = clienteId ? Store.cliente(clienteId) : null;
-    return `<input type="text" list="dl_${idBase}" placeholder="Buscar cliente..."
-        value="${esc(sel?.empresa || '')}" onchange="App.resolveClienteCampo('${idBase}', this.value)">
-      <input type="hidden" id="${idBase}" value="${clienteId || ''}">
-      <datalist id="dl_${idBase}">${clientes.map(c => `<option value="${esc(c.empresa)}">`).join('')}</datalist>`;
+    return `<div class="busca-cliente-wrap">
+        <input type="text" id="${idBase}_busca" autocomplete="off" placeholder="Digite para buscar..."
+          value="${esc(sel?.empresa || '')}"
+          oninput="App.filtrarClienteCampo('${idBase}', this.value)"
+          onfocus="App.filtrarClienteCampo('${idBase}', this.value)"
+          onblur="setTimeout(() => App.fecharListaCliente('${idBase}'), 150)">
+        <input type="hidden" id="${idBase}" value="${clienteId || ''}">
+        <div class="busca-cliente-lista" id="${idBase}_lista"></div>
+      </div>`;
   },
 
-  resolveClienteCampo(idBase, nome) {
-    const alvo = (nome || '').trim().toLowerCase();
+  filtrarClienteCampo(idBase, texto) {
+    const lista = document.getElementById(`${idBase}_lista`);
+    const alvo = (texto || '').trim().toLowerCase();
+    if (!alvo) { lista.classList.remove('show'); lista.innerHTML = ''; return; }
+    const clientes = Store.clientesVisiveis(this.user)
+      .filter(c => c.empresa.toLowerCase().includes(alvo))
+      .sort((a, b) => a.empresa.localeCompare(b.empresa))
+      .slice(0, 50);
+    lista.innerHTML = clientes.length
+      ? clientes.map(c => `<div class="item" onmousedown="event.preventDefault()" onclick="App.selecionarClienteCampo('${idBase}', ${c.id})">${esc(c.empresa)}</div>`).join('')
+      : `<div class="vazio">Nenhum cliente encontrado</div>`;
+    lista.classList.add('show');
+  },
+
+  selecionarClienteCampo(idBase, clienteId) {
+    // "cot_busca" é a consulta isolada da aba Cotações: não é um form, ela re-renderiza a
+    // página inteira ao escolher o cliente (mesmo comportamento de antes, via setClienteCotBusca).
+    if (idBase === 'cot_busca') { this.setClienteCotBusca(clienteId); return; }
+    const c = Store.cliente(clienteId);
+    document.getElementById(idBase).value = clienteId;
+    document.getElementById(`${idBase}_busca`).value = c ? c.empresa : '';
+    this.fecharListaCliente(idBase);
+    if (idBase === 'i_cliente') this.syncOppsDoCliente();
+  },
+
+  // ao sair do campo: fecha a lista e, se o texto não bater com o cliente já resolvido,
+  // tenta um match exato (case-insensitive) antes de limpar o vínculo (evita salvar sem cliente).
+  fecharListaCliente(idBase) {
+    const lista = document.getElementById(`${idBase}_lista`);
+    if (lista) lista.classList.remove('show');
+    const busca = document.getElementById(`${idBase}_busca`);
+    if (idBase === 'cot_busca') {
+      const atual = this.cotClienteId ? Store.cliente(+this.cotClienteId) : null;
+      if (atual && atual.empresa === busca.value) return;
+      const alvo = busca.value.trim().toLowerCase();
+      const c = alvo ? Store.clientesVisiveis(this.user).find(c => c.empresa.toLowerCase() === alvo) : null;
+      this.setClienteCotBusca(c ? c.id : '');
+      return;
+    }
+    const hidden = document.getElementById(idBase);
+    const atual = hidden.value ? Store.cliente(+hidden.value) : null;
+    if (atual && atual.empresa === busca.value) return;
+    const alvo = busca.value.trim().toLowerCase();
     const c = alvo ? Store.clientesVisiveis(this.user).find(c => c.empresa.toLowerCase() === alvo) : null;
-    document.getElementById(idBase).value = c ? c.id : '';
+    hidden.value = c ? c.id : '';
+    if (c) busca.value = c.empresa;
     if (idBase === 'i_cliente') this.syncOppsDoCliente();
   },
 
@@ -898,7 +938,6 @@ const App = {
   // pesquisa isolada (independente dos filtros gerais): cotações em aberto de um cliente específico,
   // ordenadas da mais antiga para a mais nova — facilita cobrar as mais atrasadas primeiro
   secaoConsultaClienteCot() {
-    const clientes = Store.clientesVisiveis(this.user).slice().sort((a, b) => a.empresa.localeCompare(b.empresa));
     const cid = this.cotClienteId;
     let resultado = '';
     if (cid) {
@@ -930,13 +969,7 @@ const App = {
     return `<div class="panel">
       <h3>🔍 Consulta isolada — cotações em aberto por cliente</h3>
       <p class="muted" style="margin-bottom:8px">Digite o nome do cliente para ver quantas cotações estão em aberto e priorizar o acompanhamento das mais antigas.</p>
-      <div class="fg" style="max-width:420px">
-        <input type="text" list="dl-clientes-cot" placeholder="Buscar cliente..."
-          value="${esc(clienteSel?.empresa || '')}" onchange="App.buscarClienteCot(this.value)">
-        <datalist id="dl-clientes-cot">
-          ${clientes.map(c => `<option value="${esc(c.empresa)}">`).join('')}
-        </datalist>
-      </div>
+      <div class="fg" style="max-width:420px">${this.campoClienteBusca('cot_busca', clienteSel?.id)}</div>
       ${resultado}
     </div>`;
   },
