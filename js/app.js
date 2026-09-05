@@ -499,7 +499,7 @@ const App = {
         <div class="fg"><label>Segmento</label><select id="f_segmento"><option value=""></option>${opts(cfg.segmentos, c.segmento)}</select></div>
         <div class="fg"><label>&nbsp;</label><span class="muted">Segmentação p/ filtros e relatórios</span></div>
         <div class="fg"><label>Carteira — Vend. Externo</label><select id="f_ext" ${this.user.papel === 'externo' || this.user.papel === 'interno' ? 'disabled' : ''}><option value="">— livre —</option>
-          ${Store.db.usuarios.filter(u => u.papel === 'externo').map(u => `<option value="${u.id}" ${u.id === c.extId ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
+          ${Store.db.usuarios.filter(u => u.papel === 'externo' || u.papel === 'gerente').map(u => `<option value="${u.id}" ${u.id === c.extId ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
         <div class="fg"><label>Carteira — Vend. Interno</label><select id="f_int" ${this.user.papel === 'externo' || this.user.papel === 'interno' ? 'disabled' : ''}><option value="">— livre —</option>
           ${Store.db.usuarios.filter(u => u.papel === 'interno').map(u => `<option value="${u.id}" ${u.id === c.intId ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
         <div class="fg full"><label>Observações</label><textarea id="f_obs" rows="2">${esc(c.obs || '')}</textarea></div>
@@ -1127,7 +1127,7 @@ const App = {
           <td>${esc(Store.usuario(l.responsavelId)?.nome || '—')}</td>
           <td><span class="chip ${prioNorm(l.prioridade).toLowerCase().replace('é', 'e')}">${esc(prioNorm(l.prioridade))}</span></td>
           <td>${atrasado ? `<span class="chip vencido">${fmtData(l.dataLimite)}</span>` : `<b>${fmtData(l.dataLimite)}</b>`}</td>
-          <td style="white-space:nowrap"><button class="btn btn-sm btn-accent" onclick="App.concluirLembrete(${l.id})">✓ Concluir</button> ${this.linkGoogleAgenda(l.titulo, l.dataLimite, 'Responsável: ' + (Store.usuario(l.responsavelId)?.nome || ''))}</td></tr>`;
+          <td style="white-space:nowrap"><button class="btn btn-sm btn-ghost" title="Editar / reagendar" onclick="App.modalLembrete(${l.id})">✎</button> <button class="btn btn-sm btn-accent" onclick="App.concluirLembrete(${l.id})">✓ Concluir</button> ${this.linkGoogleAgenda(l.titulo, l.dataLimite, 'Responsável: ' + (Store.usuario(l.responsavelId)?.nome || ''))}</td></tr>`;
         }).join('')}</table></div>`
         : '<p class="muted">Nenhum lembrete ativo. Use "＋ Criar Lembrete / Alerta" para compromissos avulsos.</p>'}
     </div>`;
@@ -1152,37 +1152,52 @@ const App = {
     </div>`;
   },
 
-  modalLembrete() {
+  modalLembrete(id) {
     const cfg = Store.db.config;
     const vendedores = Store.db.usuarios;
+    const l = id ? Store.db.lembretes.find(x => x.id === id) : null;
     this.modal(`
-      <h3>🔔 Criar Lembrete / Alerta</h3>
+      <h3>🔔 ${id ? 'Editar' : 'Criar'} Lembrete / Alerta</h3>
       <div class="form-grid">
-        <div class="fg full"><label>Título do lembrete *</label><input id="l_titulo" placeholder="Ex.: Follow-up urgente de proposta com diretoria"></div>
-        <div class="fg"><label>Responsável</label><select id="l_resp">${vendedores.map(u => `<option value="${u.id}" ${u.id === this.user.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
-        <div class="fg"><label>Prioridade</label><select id="l_prio">${cfg.prioridades.map(p => `<option>${esc(p)}</option>`).join('')}</select></div>
-        <div class="fg"><label>Data vencimento / limite</label><input id="l_data" type="date" value="${hoje()}"></div>
+        <div class="fg full"><label>Título do lembrete *</label><input id="l_titulo" value="${esc(l?.titulo || '')}" placeholder="Ex.: Follow-up urgente de proposta com diretoria"></div>
+        <div class="fg"><label>Responsável</label><select id="l_resp">${vendedores.map(u => `<option value="${u.id}" ${u.id === (l?.responsavelId || this.user.id) ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
+        <div class="fg"><label>Prioridade</label><select id="l_prio">${cfg.prioridades.map(p => `<option ${p === (l?.prioridade) ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
+        <div class="fg"><label>Data vencimento / limite</label><input id="l_data" type="date" value="${l?.dataLimite || hoje()}"></div>
       </div>
       <div class="modal-actions">
+        ${id ? `<button class="btn btn-danger" onclick="App.excluirLembrete(${id})">Excluir</button>` : ''}
+        <span class="spacer"></span>
         <button class="btn btn-ghost" onclick="App.fecharModal()">Cancelar</button>
-        <button class="btn btn-primary" onclick="App.salvarLembrete()">💾 Salvar Lembrete</button>
+        <button class="btn btn-primary" onclick="App.salvarLembrete(${id || 'null'})">💾 ${id ? 'Salvar alteração' : 'Salvar Lembrete'}</button>
       </div>`);
     setTimeout(() => document.getElementById('l_titulo')?.focus(), 100);
   },
 
-  salvarLembrete() {
+  salvarLembrete(id) {
     const titulo = document.getElementById('l_titulo').value.trim();
     if (!titulo) return this.toast('⚠️ Dê um título ao lembrete');
-    Store.upsert('lembretes', {
-      id: Store.novoId(), titulo,
+    const dados = {
+      titulo,
       responsavelId: document.getElementById('l_resp').value,
       prioridade: document.getElementById('l_prio').value,
-      dataLimite: document.getElementById('l_data').value,
-      criadoPor: this.user.id, criadoEm: hoje(), feito: false
-    });
+      dataLimite: document.getElementById('l_data').value
+    };
+    if (id) {
+      Store.upsert('lembretes', Object.assign({}, Store.db.lembretes.find(x => x.id === id), dados));
+    } else {
+      Store.upsert('lembretes', { id: Store.novoId(), ...dados, criadoPor: this.user.id, criadoEm: hoje(), feito: false });
+    }
     this.fecharModal();
     this.go('agenda');
-    this.toast('🔔 Lembrete criado!');
+    this.toast(id ? '🔔 Lembrete reagendado!' : '🔔 Lembrete criado!');
+  },
+
+  excluirLembrete(id) {
+    if (!confirm('Excluir este lembrete?')) return;
+    Store.remove('lembretes', id);
+    this.fecharModal();
+    this.go('agenda');
+    this.toast('🗑️ Lembrete excluído.');
   },
 
   concluirLembrete(id) {
