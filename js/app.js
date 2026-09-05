@@ -280,6 +280,18 @@ const App = {
     });
   },
 
+  // mesma lógica de aplicaFiltros, mas para a lista de cotações (usada no dashboard de aproveitamento)
+  aplicaFiltrosCot(lista) {
+    const f = this.filtros;
+    return lista.filter(c => {
+      const cli = Store.cliente(c.clienteId) || {};
+      return (!f.resp || c.responsavelId === f.resp)
+        && (!f.fab || c.fabricante === f.fab)
+        && (!f.seg || cli.segmento === f.seg)
+        && (!f.reg || cli.regiao === f.reg);
+    });
+  },
+
   setFiltro(k, v) { this.filtros[k] = v; this.go(this.rota); },
 
   setClienteCotBusca(v) { this.cotClienteId = v; this.go('cotacoes'); },
@@ -435,7 +447,8 @@ const App = {
   vClientes() {
     const f = this.filtros;
     let cls = Store.clientesVisiveis(this.user).filter(c =>
-      (!f.seg || c.segmento === f.seg) && (!f.reg || c.regiao === f.reg));
+      (!f.seg || c.segmento === f.seg) && (!f.reg || c.regiao === f.reg)
+      && (!f.resp || c.extId === f.resp || c.intId === f.resp));
     return `
     <div class="page-head"><h2>🏭 Clientes & Mapeamento de Contatos</h2><span class="spacer"></span>
       <button class="btn btn-accent" onclick="App.modalCliente()">＋ Novo Cliente</button></div>
@@ -1235,11 +1248,32 @@ const App = {
     }).sort((a, b) => b.valorGanho - a.valorGanho || b.valorAtivo - a.valorAtivo);
   },
 
+  // igual a linhasEquipe, mas com base nas cotações (status Aberto/Pendente/Pedido/Perdido)
+  // em vez das oportunidades do funil — é o "aproveitamento" que o Tom pediu.
+  linhasEquipeCot(cots) {
+    const vendedores = Store.podeVerTudo(this.user)
+      ? Store.db.usuarios.filter(u => u.papel !== 'diretor')
+      : [this.user];
+    return vendedores.map(u => {
+      const minhas = cots.filter(c => c.responsavelId === u.id);
+      const pedidos = minhas.filter(c => c.status === 'Pedido');
+      const perdidas = minhas.filter(c => c.status === 'Perdido');
+      const fechadas = pedidos.length + perdidas.length;
+      return {
+        u, total: minhas.length, valorCotado: minhas.reduce((s, c) => s + (c.valor || 0), 0),
+        pedidos: pedidos.length, perdidas: perdidas.length,
+        aproveitamento: fechadas ? pedidos.length / fechadas : 0,
+        valorPedido: pedidos.reduce((s, c) => s + (c.valor || 0), 0)
+      };
+    }).sort((a, b) => b.valorPedido - a.valorPedido || b.aproveitamento - a.aproveitamento);
+  },
+
   vComercial() {
     const abas = [
       { k: 'geral', t: '📈 Visão Geral' },
       { k: 'fabricante', t: '🏭 Prospecção por Fabricante' },
       { k: 'ranking', t: '🏅 Rankings da Equipe' },
+      { k: 'aproveitamento', t: '📄 Aproveitamento de Cotações' },
       { k: 'individual', t: '👤 Performance Individual' }
     ];
     const barraAbas = `<div class="abas">${abas.map(a =>
@@ -1248,6 +1282,7 @@ const App = {
       geral: () => this.abaGeral(),
       fabricante: () => this.abaFabricante(),
       ranking: () => this.abaRanking(),
+      aproveitamento: () => this.abaAproveitamento(),
       individual: () => this.abaIndividual()
     }[this.abaCom]();
     return `
@@ -1374,6 +1409,36 @@ const App = {
           <td>${l.interacoes}</td><td>${l.visitas}</td>
           <td>${l.ganhas}</td><td>${l.perdidas}</td>
           <td>${fmtPct(l.conv)}</td><td><b>${fmtMoeda(l.valorGanho)}</b></td></tr>`).join('')}
+      </table></div>
+    </div>`;
+  },
+
+  // aproveitamento de cotações: quantas viraram Pedido x Perdido, por vendedor — usa
+  // Store.db.cotacoes (status Aberto/Pendente/Pedido/Perdido), não o resultado do funil.
+  abaAproveitamento() {
+    const cots = this.aplicaFiltrosCot(Store.db.cotacoes.filter(c => Store.cotVisivel(c, this.user)));
+    const pedidos = cots.filter(c => c.status === 'Pedido');
+    const perdidas = cots.filter(c => c.status === 'Perdido');
+    const fechadas = pedidos.length + perdidas.length;
+    const aproveitamentoGeral = fechadas ? pedidos.length / fechadas : 0;
+    const linhas = this.linhasEquipeCot(cots);
+    const medalha = i => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}º`;
+    return `
+    <div class="cards">
+      <div class="kpi"><div class="label">Cotações emitidas</div><div class="valor">${cots.length}</div><div class="extra">${fmtMoeda(cots.reduce((s, c) => s + (c.valor || 0), 0))} cotados</div></div>
+      <div class="kpi"><div class="label">Pedidos fechados</div><div class="valor">${pedidos.length}</div><div class="extra">${fmtMoeda(pedidos.reduce((s, c) => s + (c.valor || 0), 0))}</div></div>
+      <div class="kpi ${perdidas.length ? 'alerta' : ''}"><div class="label">Perdidas</div><div class="valor">${perdidas.length}</div><div class="extra">na seleção atual</div></div>
+      <div class="kpi"><div class="label">Aproveitamento geral</div><div class="valor">${fmtPct(aproveitamentoGeral)}</div><div class="extra">${fechadas} cotações fechadas</div></div>
+    </div>
+    <div class="panel"><h3>🏅 Ranking de Aproveitamento por Vendedor</h3>
+      <div class="table-wrap"><table>
+        <tr><th>#</th><th>Vendedor</th><th>Cotações</th><th>Valor cotado</th><th>Pedidos</th><th>Perdidas</th><th>Aproveitamento</th><th>Valor fechado</th></tr>
+        ${linhas.length ? linhas.map((l, i) => `<tr>
+          <td><b>${medalha(i)}</b></td><td><b>${esc(l.u.nome)}</b></td>
+          <td>${l.total}</td><td>${fmtMoeda(l.valorCotado)}</td>
+          <td>${l.pedidos}</td><td>${l.perdidas}</td>
+          <td><b>${fmtPct(l.aproveitamento)}</b></td><td>${fmtMoeda(l.valorPedido)}</td></tr>`).join('')
+          : '<tr><td colspan="8" class="muted">Sem cotações na seleção atual.</td></tr>'}
       </table></div>
     </div>`;
   },
