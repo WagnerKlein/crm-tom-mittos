@@ -331,3 +331,17 @@ td .link:hover { text-decoration: underline; }
   .kcol { flex-basis: 210px; }
   .login-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Gestão de Leads, Pessoas e Base de Clientes (15/12/2026) */
+.gseg { display: inline-flex; background: #E7EEEA; border-radius: 10px; padding: 3px; }
+.gseg button { border: 0; background: none; padding: 7px 12px; border-radius: 8px; font: inherit; font-size: .82rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.gseg button.on { background: #fff; color: var(--verde); box-shadow: var(--sombra); }
+.gcompacta td { padding: 6px 10px; font-size: .84rem; } .gcompacta .muted { font-size: .76rem; }
+.gaviso { background: #FFF7E6; border: 1px solid #F0D9A8; border-radius: 10px; padding: 9px 12px; font-size: .85rem; margin-bottom: 12px; }
+.gchk { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; } .gchk input { width: auto; }
+.ggente { display: flex; flex-wrap: wrap; gap: 6px 16px; } .ggente label { font-size: .86rem; font-weight: 500; text-transform: none; letter-spacing: 0; } .ggente input { width: auto; }
+.gdados td { padding: 4px 10px 4px 0; font-size: .85rem; vertical-align: top; }
+.gcol { max-height: 62vh; overflow-y: auto; } .gpe { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.gcompacta td:nth-child(4) { white-space: nowrap; }
+@media (max-width: 520px) { .topbar .spacer { display: none; } .topbar .search { min-width: 0; flex: 1 1 60px; } .alert-badge { white-space: nowrap; padding-left: 8px; padding-right: 8px; } .gcompacta td:nth-child(4) { white-space: normal; } .filtros select, .filtros input { max-width: 100%; } }
