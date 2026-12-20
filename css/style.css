@@ -345,3 +345,88 @@ td .link:hover { text-decoration: underline; }
 .btn:disabled { opacity: .45; cursor: default; }
 .gcompacta td:nth-child(4) { white-space: nowrap; }
 @media (max-width: 520px) { .topbar .spacer { display: none; } .topbar .search { min-width: 0; flex: 1 1 60px; } .alert-badge { white-space: nowrap; padding-left: 8px; padding-right: 8px; } .gcompacta td:nth-child(4) { white-space: normal; } .filtros select, .filtros input { max-width: 100%; } }
+
+/* ==== Gestão de Produtos, trazida do CRM HES ==== */
+/* ============================================================================
+   v172 — GESTÃO DE PRODUTOS (js/produtos.js). Tudo sob .gp, para não tocar em
+   nenhuma outra tela. As três cores de série (ganho, perdido, em aberto) foram
+   conferidas para daltonismo; o texto nunca usa a cor da série.
+   ========================================================================== */
+.gp{max-width:1500px;
+  /* séries (ganho, perdido, em aberto): conferidas para daltonismo no fundo claro */
+  --gp-aberto:#257de0;--gp-perdido:#f47230;--gp-ganho:#00b894;
+  /* o resto sai das cores do CRM onde a tela está; outro CRM troca só este bloco (ver gp-tema) */
+  --gp-seq:#1D6F5A;--gp-on:#fff;--gp-forte:#0F4537;--gp-tx:var(--tinta);--gp-tx2:#55677F;--gp-ln:var(--linha);
+  --gp-sup:#fff;--gp-soft:#F0F3F7;--gp-soft2:#F4F6F9;--gp-hover:#F7FAF9;--gp-cinza:#9AA8BA;
+  --gp-info:#E6F2EE;--gp-info-ln:#BFDDD3;
+  --gp-ok-bg:#E6F2EE;--gp-ok-tx:#0F4537;--gp-zero-bg:#FCEBEA;--gp-zero-tx:#B3261E;--gp-pouco-bg:#FEF3DF;--gp-pouco-tx:#7A5200;--gp-cz-bg:#EEF1F5}
+.gp-sub{color:var(--gp-tx2);font-size:13px;margin:0 0 10px}
+.gp-filtros{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:14px}
+.gp-seg{display:inline-flex;border:1px solid var(--gp-ln);border-radius:8px;overflow:hidden;background:var(--gp-sup)}
+.gp-seg button{border:0;background:none;padding:7px 12px;font:inherit;color:var(--gp-tx2);cursor:pointer;border-right:1px solid var(--gp-ln)}
+.gp-seg button:last-child{border-right:0}
+.gp-seg button.on{background:var(--gp-seq);color:var(--gp-on);font-weight:600}
+.gp-sel,.gp-busca{font:inherit;padding:7px 9px;border:1px solid var(--gp-ln);border-radius:8px;background:var(--gp-sup);color:var(--gp-tx);max-width:230px}
+.gp-busca{width:240px}
+.gp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.gp-kpi{background:var(--gp-sup);border:1px solid var(--gp-ln);border-radius:10px;padding:11px 13px;border-left:4px solid var(--gp-ln)}
+.gp-kpi .t{font-size:12px;color:var(--gp-tx2);text-transform:uppercase;letter-spacing:.03em}
+.gp-kpi .v{font-size:22px;font-weight:700;margin:2px 0}
+.gp-kpi .s{font-size:12px;color:var(--gp-tx2)}
+.gp-kg{border-left-color:var(--gp-ganho)}.gp-kp{border-left-color:var(--gp-perdido)}.gp-ka{border-left-color:var(--gp-aberto)}.gp-kv{border-left-color:var(--gp-seq)}
+.gp-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px;margin-bottom:14px}
+.gp-bloco{background:var(--gp-sup);border:1px solid var(--gp-ln);border-radius:10px;padding:13px 15px}
+.gp-bloco h2{margin:0 0 2px;font-size:15px}
+.gp .nota{color:var(--gp-tx2);font-size:12.5px;margin:0 0 10px}
+.gp-barra{display:grid;grid-template-columns:140px 1fr 112px;gap:8px;align-items:center;margin:5px 0;font-size:13px}
+.gp-barra.larga{grid-template-columns:205px 1fr 108px}
+.gp-barra .rot{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp-barra .trilho{background:var(--gp-soft);border-radius:4px;height:16px;overflow:hidden;display:flex;gap:2px}
+.gp-barra .trilho i{display:block;height:100%;background:var(--gp-seq);border-radius:0 4px 4px 0;min-width:2px}
+.gp-barra .val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gp-barra .val small{color:var(--gp-tx2)}
+.gp-legenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--gp-tx2);margin:2px 0 8px}
+.gp-legenda b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.gp-achados{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:14px}
+.gp-achado{background:var(--gp-sup);border:1px solid var(--gp-ln);border-radius:10px;padding:12px 14px;cursor:pointer}
+.gp-achado:hover{border-color:var(--gp-seq)}
+.gp-achado .n{font-size:20px;font-weight:700}
+.gp-achado .d{font-size:13px;color:var(--gp-tx2)}
+.gp-achado .a{font-size:12.5px;color:var(--gp-seq);font-weight:600;margin-top:4px}
+.gp-abas{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid var(--gp-ln);margin:6px 0 0}
+.gp-abas button{border:0;background:none;font:inherit;padding:8px 12px;color:var(--gp-tx2);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.gp-abas button.on{color:var(--gp-forte);font-weight:700;border-bottom-color:var(--gp-seq)}
+.gp-explica{background:var(--gp-info);border:1px solid var(--gp-info-ln);border-radius:8px;padding:8px 12px;font-size:13px;margin:10px 0}
+.gp-tabwrap{overflow-x:auto;background:var(--gp-sup);border:1px solid var(--gp-ln);border-radius:10px}
+.gp-tab{border-collapse:collapse;width:100%;font-size:13px}
+.gp-tab th{text-align:right;padding:8px 9px;background:var(--gp-soft);color:var(--gp-tx2);font-weight:600;white-space:nowrap;position:sticky;top:0;cursor:pointer}
+.gp-tab th:first-child,.gp-tab td:first-child{text-align:left}
+.gp-tab td{padding:7px 9px;border-top:1px solid var(--gp-ln);text-align:right;font-variant-numeric:tabular-nums;vertical-align:top}
+.gp-tab td.txt{text-align:left}
+.gp-tab tbody tr{cursor:pointer}.gp-tab tbody tr:hover{background:var(--gp-hover)}.gp-tab tbody tr.gp-fixo{cursor:default}
+.gp-cod{font-weight:600}.gp-ds{color:var(--gp-tx2);font-size:12px;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gp-tab td small{color:var(--gp-tx2);display:block;font-size:11.5px}
+.gp-selo{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11.5px;font-weight:600}
+.gp-ok{background:var(--gp-ok-bg);color:var(--gp-ok-tx)}.gp-zero{background:var(--gp-zero-bg);color:var(--gp-zero-tx)}.gp-pouco{background:var(--gp-pouco-bg);color:var(--gp-pouco-tx)}.gp-cz{background:var(--gp-cz-bg);color:var(--gp-tx2)}
+.gp-rodape{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;color:var(--gp-tx2);font-size:12.5px;gap:10px;flex-wrap:wrap}
+.gp-btn{border:1px solid var(--gp-ln);background:var(--gp-sup);border-radius:8px;padding:6px 11px;font:inherit;cursor:pointer;color:var(--gp-tx)}
+.gp-btn:hover{border-color:var(--gp-seq)}
+.gp-fundo{position:fixed;inset:0;background:rgba(15,27,45,.45);display:none;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto;z-index:100}
+.gp-fundo.on{display:flex}
+.gp-modal{background:var(--gp-sup);color:var(--gp-tx);border-radius:12px;max-width:1080px;width:100%;padding:18px 20px}
+.gp-modal h3{margin:0;font-size:18px}.gp-x{float:right}
+.gp-mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 0}
+.gp-mini div{background:var(--gp-soft2);border-radius:8px;padding:8px 10px}.gp-mini b{display:block;font-size:16px}.gp-mini span{font-size:12px;color:var(--gp-tx2)}
+.gp-fil{font-size:13px}
+.gp-hist{max-height:52vh;overflow:auto}.gp-hist .gp-tab td,.gp-hist .gp-tab th{font-size:12.5px}
+.gp-coment{color:var(--gp-tx2);font-size:12px;text-align:left !important;max-width:420px}
+.gp-regras{margin-top:18px;color:var(--gp-tx2);font-size:13px}.gp-regras li{margin:3px 0}
+@media (max-width:640px){.gp-barra{grid-template-columns:104px 1fr 92px}.gp-barra.larga{grid-template-columns:128px 1fr 92px}.gp-busca{width:100%;max-width:none}}
+
+/* gp-tema: Gestão de Produtos nas cores do CRM Tom Mittos (verde e lima) */
+.gp{--gp-seq:var(--verde);--gp-on:#fff;--gp-forte:var(--verde-esc);--gp-tx:var(--texto);--gp-tx2:var(--muted);--gp-ln:var(--borda);
+  --gp-sup:var(--card);--gp-soft:#EEF3F0;--gp-soft2:#F4F7F5;--gp-hover:#F3F8F5;--gp-cinza:#A3B0A9;--gp-info:#E7F3EC;--gp-info-ln:#BFDCCB;font-size:14px}
+/* este CRM estiliza toda tabela da página; aqui valem as regras da tela de produtos */
+.gp-tab th{text-transform:none;letter-spacing:0;font-size:13px;border-bottom:0}
+.gp-tab td{border-bottom:0;vertical-align:top}
+.gp-tab tr:hover td{background:transparent}
