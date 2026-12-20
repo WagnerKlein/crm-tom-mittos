@@ -1,6 +1,6 @@
 /* TRAZIDO DO CRM HES (js/produtos.js) — mudar lá e copiar de novo. A ponte com este CRM é o js/produtos-tom.js. */
 /* ============================================================================
-   CRM HES — produtos.js | GESTÃO DE PRODUTOS (v172, 19/12/2026)
+   CRM HES — produtos.js | GESTÃO DE PRODUTOS (v172, 19/12/2026; mapa na v174, 20/12/2026)
    Ideia do Wagner com o Diego: olhar o que foi cotado, vendido, perdido e o que
    ficou em aberto, POR PRODUTO, cruzado com o estoque — para entender por que se
    perde (preço, prazo, falta de estoque) e mudar o jeito de comprar para estoque.
@@ -14,6 +14,9 @@
    Regra de quem vê (Wagner, 19/12/2026): "os diretores veem tudo dentro das
    regras atuais e os gerentes veem tudo dentro das suas regras atuais".
    Vendedor não vê. Para quem só vê uma empresa, a tela não cita a outra.
+   v174 (20/12/2026): MAPA dos mais vendidos e dos mais perdidos (por número de
+   vezes ou por valor), colunas 'Vezes vendido' e 'Vezes perdido', e os recortes
+   'Perde quase sempre' e 'Perde e não tem estoque' na aba Perdidos.
    ========================================================================== */
 (function () {
   'use strict';
@@ -49,7 +52,7 @@
   /* ---------- estado (vale enquanto o CRM estiver aberto) ---------- */
   let D = null, P, L, M, EST, DESDE, HOJE_DIA, AG = null;
   const F = { emp: -1, dias: 0, banco: -1, fam: '', ger: -1, q: '' };
-  let ABA = 'vendidos', ORD = null, LIM = 150;
+  let ABA = 'vendidos', ORD = null, LIM = 150, MAPA = 'vezes', SUB = 'todos';
   const PERIODOS = [[0, 'Desde janeiro'], [180, '6 meses'], [90, '3 meses'], [30, '30 dias']];
   const FAIXAS = [['Imediato', p => p <= 2], ['Até 15 dias', p => p <= 15], ['16 a 30 dias', p => p <= 30], ['31 a 60 dias', p => p <= 60], ['61 a 90 dias', p => p <= 90], ['Mais de 90 dias', () => true]];
   const faixaDe = p => p == null ? -1 : FAIXAS.findIndex(f => f[1](p));
@@ -64,7 +67,7 @@
     HOJE_DIA = Math.round((new Date(M.hoje + 'T00:00:00') - DESDE) / 864e5);
     EST = new Map();   // estoque por produto: soma das filiais
     d.estoque.forEach(e => { let a = EST.get(e[0]); if (!a) { a = { real: 0, alo: 0, disp: 0, ped: 0, valor: 0, fil: [] }; EST.set(e[0], a); } a.real += e[2]; a.alo += e[3]; a.disp += e[4]; a.ped += e[5]; a.valor += Math.max(0, e[2]) * e[6]; a.fil.push(e); });
-    Object.assign(F, { emp: -1, dias: 0, banco: -1, fam: '', ger: -1, q: '' }); ABA = 'vendidos'; ORD = null; LIM = 150;
+    Object.assign(F, { emp: -1, dias: 0, banco: -1, fam: '', ger: -1, q: '' }); ABA = 'vendidos'; ORD = null; LIM = 150; SUB = 'todos';
   }
 
   function passa(l) {
@@ -76,7 +79,7 @@
     if (F.ger >= 0 && l[13] !== F.ger) return false;
     return true;
   }
-  const vazio = () => ({ cN: 0, cV: 0, gN: 0, gV: 0, pN: 0, pV: 0, aN: 0, aV: 0, oN: 0, vN: 0, vV: 0, vQ: 0, meses: new Set(), peds: new Set(), pz: [], mot: {}, velha: 0 });
+  const vazio = () => ({ cN: 0, cV: 0, gN: 0, gV: 0, pN: 0, pV: 0, aN: 0, aV: 0, oN: 0, vN: 0, vV: 0, vQ: 0, meses: new Set(), peds: new Set(), pc: new Set(), gc: new Set(), pcli: new Set(), pz: [], mot: {}, velha: 0 });
 
   function agrega() {
     const pr = new Map();
@@ -91,8 +94,8 @@
       if (P[l[0]][5]) { k.semCodN++; k.semCodV += v; }
       if (l[6] != null) a.pz.push(l[6]);
       const f = faixaDe(l[6]);
-      if (l[3] === 'G') { a.gN++; a.gV += v; k.gN++; k.gV += v; (f < 0 ? semPrazo : fx[f])[0]++; }
-      else if (l[3] === 'P') { a.pN++; a.pV += v; k.pN++; k.pV += v; (f < 0 ? semPrazo : fx[f])[1]++; mot[l[10]][0]++; mot[l[10]][1] += v; a.mot[l[10]] = (a.mot[l[10]] || 0) + 1; }
+      if (l[3] === 'G') { a.gN++; a.gV += v; a.gc.add(l[9] + '|' + l[12]); k.gN++; k.gV += v; (f < 0 ? semPrazo : fx[f])[0]++; }
+      else if (l[3] === 'P') { a.pN++; a.pV += v; a.pc.add(l[9] + '|' + l[12]); a.pcli.add(l[7]); k.pN++; k.pV += v; (f < 0 ? semPrazo : fx[f])[1]++; mot[l[10]][0]++; mot[l[10]][1] += v; a.mot[l[10]] = (a.mot[l[10]] || 0) + 1; }
       else if (l[3] === 'A') { a.aN++; a.aV += v; k.aN++; k.aV += v; const id = HOJE_DIA - l[2]; if (id > a.velha) a.velha = id; const ck = l[9] + '|' + l[12]; const c = abertas.get(ck) || { id, v: 0 }; c.v += v; abertas.set(ck, c); }
       else a.oN++;
     }
@@ -103,14 +106,19 @@
     AG = { pr, k, fx, semPrazo, mot, idades, abertasN: abertas.size, mesesPer: Math.max(1, (F.dias || HOJE_DIA) / 30.44), estV, estN, paradoV, paradoN };
   }
 
+  function linha(pi, a) {
+    const p = P[pi], e = EST.get(pi) || { real: 0, disp: 0, ped: 0, valor: 0, fil: [] };
+    const vMes = a.vQ / AG.mesesPer, cobre = vMes > 0 ? e.disp / vMes : null;
+    const motTop = Object.entries(a.mot).sort((x, y) => y[1] - x[1])[0];
+    return { pi, p, a, e, vMes, cobre, pz: mediana(a.pz), conv: (a.gN + a.pN) ? a.gN / (a.gN + a.pN) : null, motTop: motTop ? D.motivos[motTop[0]] : '', sug: Math.max(0, Math.ceil(vMes * 2 - e.disp - e.ped)) };
+  }
+
   function linhasProd(aba) {
     const out = [], q = sem(F.q);
     const monta = (pi, a) => {
-      const p = P[pi], e = EST.get(pi) || { real: 0, disp: 0, ped: 0, valor: 0, fil: [] };
+      const p = P[pi];
       if (q && !sem(p[0] + ' ' + p[1] + ' ' + p[2]).includes(q)) return;
-      const vMes = a.vQ / AG.mesesPer, cobre = vMes > 0 ? e.disp / vMes : null;
-      const motTop = Object.entries(a.mot).sort((x, y) => y[1] - x[1])[0];
-      out.push({ pi, p, a, e, vMes, cobre, pz: mediana(a.pz), conv: (a.gN + a.pN) ? a.gN / (a.gN + a.pN) : null, motTop: motTop ? D.motivos[motTop[0]] : '', sug: Math.max(0, Math.ceil(vMes * 2 - e.disp - e.ped)) });
+      out.push(linha(pi, a));
     };
     AG.pr.forEach((a, pi) => monta(pi, a));
     if (aba === 'parado') EST.forEach((e, pi) => { if (AG.pr.has(pi) || e.real <= 0) return; const p = P[pi]; if (F.emp >= 0 && p[4] !== F.emp) return; if (F.fam && p[2] !== F.fam) return; monta(pi, vazio()); });
@@ -119,12 +127,15 @@
 
   const seloEst = r => r.p[5] ? el('span', { class: 'gp-selo gp-cz' }, 'sem código') : (!r.p[6] && r.e.real <= 0) ? el('span', { class: 'gp-selo gp-cz' }, 'não é de estoque') : r.e.disp > 0 ? el('span', { class: 'gp-selo ' + (r.cobre != null && r.cobre < 1 ? 'gp-pouco' : 'gp-ok') }, nQtd(r.e.disp) + ' disp.') : el('span', { class: 'gp-selo gp-zero' }, 'sem estoque');
   const C = {
-    prod: ['Produto', r => [el('div', { class: 'gp-cod' }, r.p[0] || '(sem código)'), el('div', { class: 'gp-ds', title: r.p[1] }, r.p[1]), el('small', {}, r.p[2] + (variasEmp() ? ' · ' + M.empresas[r.p[4]].split(' ')[0] : ''))], r => r.p[0] || r.p[1]],
+    /* no celular a coluna do produto não pode tomar a tela inteira: os números têm de aparecer sem arrastar */
+    prod: ['Produto', r => { const ap = window.innerWidth < 640; return el('div', ap ? { style: 'max-width:40vw;overflow:hidden' } : {}, el('div', ap ? { class: 'gp-cod', style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' } : { class: 'gp-cod' }, r.p[0] || '(sem código)'), el('div', { class: 'gp-ds', title: r.p[1] }, r.p[1]), el('small', {}, r.p[2] + (variasEmp() ? ' · ' + M.empresas[r.p[4]].split(' ')[0] : ''))); }, r => r.p[0] || r.p[1]],
     cot: ['Cotado', r => [rs(r.a.cV), el('small', {}, r.a.cN + ' vez(es)')], r => r.a.cV],
     gan: ['Ganho', r => [rs(r.a.gV), el('small', {}, r.a.gN + ' item(ns)')], r => r.a.gV],
     per: ['Perdido', r => [rs(r.a.pV), el('small', {}, r.a.pN + ' item(ns)')], r => r.a.pV],
     abe: ['Em aberto', r => [rs(r.a.aV), el('small', {}, r.a.aN + ' item(ns)')], r => r.a.aV],
     ven: ['Vendido (pedidos)', r => [rs(r.a.vV), el('small', {}, nQtd(r.a.vQ) + ' un. em ' + r.a.peds.size + ' pedido(s)')], r => r.a.vV],
+    nven: ['Vezes vendido', r => [nInt(r.a.peds.size) + ' pedido(s)', el('small', {}, 'em ' + r.a.meses.size + ' mês(es)')], r => r.a.peds.size],
+    nper: ['Vezes perdido', r => [nInt(r.a.pc.size) + ' cotação(ões)', el('small', {}, r.a.pcli.size + ' cliente(s) · ganhou ' + r.a.gc.size)], r => r.a.pc.size],
     conv: ['Conversão', r => r.conv == null ? '—' : Math.round(r.conv * 100) + '%', r => r.conv == null ? -1 : r.conv],
     pz: ['Prazo ofertado', r => prazoTxt(r.pz), r => r.pz == null ? 9999 : r.pz],
     est: ['Estoque hoje', r => [seloEst(r), r.e.ped > 0 ? el('small', {}, '+ ' + nQtd(r.e.ped) + ' em compra') : null], r => r.e.disp],
@@ -137,11 +148,11 @@
     real: ['Em estoque', r => nQtd(r.e.real) + ' un.', r => r.e.real]
   };
   const ABAS = {
-    vendidos: ['Vendidos', ['prod', 'ven', 'vmes', 'cot', 'conv', 'pz', 'est', 'estv'], r => r.a.vN > 0, 'ven',
+    vendidos: ['Vendidos', ['prod', 'ven', 'nven', 'vmes', 'cot', 'conv', 'pz', 'est', 'estv'], r => r.a.vN > 0, 'ven',
       'O que saiu em pedido de venda no período. Olhe a coluna Estoque hoje: produto que vende sempre e está sem estoque é candidato a estocar.'],
     cotados: ['Cotados', ['prod', 'cot', 'gan', 'per', 'abe', 'conv', 'pz', 'est'], r => r.a.cN > 0, 'cot',
       'Tudo o que foi cotado, com o destino de cada cotação: ganho, perdido ou ainda em aberto.'],
-    perdidos: ['Perdidos', ['prod', 'per', 'mot', 'gan', 'conv', 'pz', 'est', 'estv'], r => r.a.pN > 0, 'per',
+    perdidos: ['Perdidos', ['prod', 'per', 'nper', 'mot', 'gan', 'conv', 'pz', 'est', 'estv'], r => r.a.pN > 0, 'per',
       'O que foi cotado e perdido. Perdeu com estoque disponível e prazo imediato? O problema tende a ser preço. Perdeu sem estoque e com prazo longo? Tende a ser prazo.'],
     abertos: ['Em aberto', ['prod', 'abe', 'velha', 'cot', 'conv', 'pz', 'est'], r => r.a.aN > 0, 'abe',
       'Cotações que ninguém fechou no Easy: nem ganha, nem perdida. As mais antigas provavelmente já foram decididas pelo cliente e estão sem baixa.'],
@@ -152,6 +163,14 @@
     semcod: ['Sem código', ['prod', 'cot', 'gan', 'per', 'abe', 'conv', 'pz'], r => r.p[5] === 1, 'cot',
       'Itens cotados com código genérico, só com a descrição digitada. Para eles o Easy não consegue dizer se há estoque nem somar a mesma peça em cotações diferentes.']
   };
+  /* recortes da aba Perdidos: o que se perde SEMPRE e o que se perde por não ter na prateleira */
+  const SUBS = {
+    todos: ['Todos os perdidos', () => true, ''],
+    sempre: ['Perde quase sempre', r => !r.p[5] && r.a.pc.size >= 5 && r.a.gc.size / (r.a.gc.size + r.a.pc.size) <= 0.3,
+      'Produto perdido em 5 cotações ou mais e que ganhou, no máximo, 3 de cada 10 cotações decididas. Vale olhar o preço, o concorrente e se é o produto certo para oferecer.'],
+    semest: ['Perde e não tem estoque', r => !r.p[5] && r.p[6] === 1 && r.a.pc.size >= 4 && r.e.disp <= 0,
+      'Produto de revenda perdido em 4 cotações ou mais e que hoje está sem estoque disponível. É candidato a entrar no estoque.']
+  };
   /* comprar e parado dependem de TODA a venda da empresa: só fazem sentido para quem vê a empresa inteira */
   const abasVisiveis = () => Object.keys(ABAS).filter(a => !carteira() || (a !== 'comprar' && a !== 'parado'));
 
@@ -161,7 +180,8 @@
     const no = (nome, tag, cls) => (R[nome] = el(tag || 'div', { class: cls || '' }));
     troca(wrap,
       no('sub', 'p', 'gp-sub'), no('filtros', 'div', 'gp-filtros'), no('kpis', 'div', 'gp-kpis'), no('graficos', 'div', 'gp-grade'),
-      no('achados', 'div', 'gp-achados'), no('abas', 'div', 'gp-abas'), no('explica', 'div', 'gp-explica'),
+      no('achados', 'div', 'gp-achados'), no('mapacab', 'div'), no('mapa', 'div', 'gp-grade'),
+      no('abas', 'div', 'gp-abas'), no('sub2', 'div'), no('explica', 'div', 'gp-explica'),
       el('div', { class: 'gp-tabwrap' }, no('tab', 'table', 'gp-tab')),
       el('div', { class: 'gp-rodape' }, no('conta', 'span'), el('span', {}, no('mais', 'button', 'gp-btn'), ' ', no('csv', 'button', 'gp-btn'))),
       no('regras', 'details', 'gp-regras'),
@@ -170,6 +190,8 @@
     R.fm.append(no('modal', 'div', 'gp-modal'));
     const fecha = () => R.fm.classList.remove('on');
     R.fm.onclick = e => { if (e.target === R.fm) fecha(); };
+
+    const barra = (rot, frac, val, dica, cor, larga) => el('div', { class: 'gp-barra' + (larga ? ' larga' : ''), title: dica || '' }, el('div', { class: 'rot', title: rot }, rot), el('div', { class: 'trilho' }, el('i', { style: 'width:' + Math.max(0, Math.min(100, frac * 100)) + '%' + (cor ? ';background:' + cor : '') })), el('div', { class: 'val', html: val }));
 
     function filtros() {
       const seg = (ops, atual, set) => el('div', { class: 'gp-seg' }, ops.map(([v, t]) => el('button', { class: v === atual ? 'on' : '', onclick: () => { set(v); filtros(); desenha(); } }, t)));
@@ -201,7 +223,6 @@
         kpi('gp-kv', 'Vendido (pedidos)', rs(k.vV), nInt(k.vN) + ' itens em pedido de venda'),
         carteira() ? null : kpi('gp-kv', 'Estoque hoje', rs(AG.estV), nInt(AG.estN) + ' produtos com saldo'));
 
-      const barra = (rot, frac, val, dica, cor, larga) => el('div', { class: 'gp-barra' + (larga ? ' larga' : ''), title: dica || '' }, el('div', { class: 'rot', title: rot }, rot), el('div', { class: 'trilho' }, el('i', { style: 'width:' + Math.max(0, Math.min(100, frac * 100)) + '%' + (cor ? ';background:' + cor : '') })), el('div', { class: 'val', html: val }));
       const g1 = el('div', { class: 'gp-bloco' }, el('h2', {}, 'Quanto menor o prazo ofertado, mais se ganha?'), el('p', { class: 'nota' }, 'De cada 100 itens decididos (ganhos ou perdidos), quantos viraram pedido, por prazo de entrega escrito na cotação.'));
       AG.fx.forEach((f, i) => { const t = f[0] + f[1]; g1.append(barra(FAIXAS[i][0], t ? f[0] / t : 0, t ? '<b>' + Math.round(100 * f[0] / t) + '%</b> <small>de ' + nInt(t) + '</small>' : '—', f[0] + ' ganhos e ' + f[1] + ' perdidos')); });
       const sp = AG.semPrazo[0] + AG.semPrazo[1];
@@ -235,26 +256,52 @@
         ach(nInt(pSemEst) + ' itens perdidos', 'de produto de revenda que hoje não tem estoque (' + rs(pSemEstV) + '). Outros ' + nInt(pComEst) + ' foram perdidos com estoque na prateleira (' + rs(pComEstV) + ')', 'Ver os perdidos', 'perdidos'),
         carteira() ? null : ach(rs(AG.paradoV), 'em ' + nInt(AG.paradoN) + ' produtos com saldo que ninguém cotou nem vendeu no período', 'Ver o estoque parado', 'parado'),
         ach(pct(k.semCodV, k.cV) + ' do valor cotado', 'está em ' + nInt(k.semCodN) + ' itens sem código de produto, só com a descrição digitada', 'Ver os itens sem código', 'semcod'));
+      mapa();
       tabela();
+    }
+
+    /* o mapa: os 10 mais vendidos e os 10 mais perdidos, por número de vezes ou por valor (itens sem código ficam fora) */
+    function mapa() {
+      const todas = []; AG.pr.forEach((a, pi) => { if (!P[pi][5]) todas.push(linha(pi, a)); });
+      const vezes = MAPA === 'vezes';
+      R.mapacab.setAttribute('style', 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:2px 0 8px');
+      troca(R.mapacab, el('div', { style: 'font-size:16px;font-weight:700' }, 'Mapa: os mais vendidos e os mais perdidos'),
+        el('div', { class: 'gp-seg' }, [['vezes', 'Por número de vezes'], ['valor', 'Por valor']].map(([v, t]) => el('button', { class: v === MAPA ? 'on' : '', onclick: () => { MAPA = v; mapa(); } }, t))));
+      const bloco = (tit, nota, med, val, cor, aba, col) => {
+        const rows = todas.filter(r => med(r) > 0).sort((x, y) => med(y) - med(x)).slice(0, 10), mx = Math.max(1, ...rows.map(med));
+        const b = el('div', { class: 'gp-bloco' }, el('h2', {}, tit), el('p', { class: 'nota' }, nota));
+        rows.forEach((r, i) => { const x = barra((i + 1) + '. ' + r.p[0] + ' · ' + r.p[1], med(r) / mx, val(r), r.p[0] + ' — ' + r.p[1] + ' (toque para abrir)', cor, true); x.style.cursor = 'pointer'; x.onclick = () => detalhe(r); b.append(x); });
+        if (!rows.length) b.append(el('p', { class: 'nota' }, 'Nada no filtro.'));
+        else b.append(el('button', { class: 'gp-btn', style: 'margin-top:8px', onclick: () => { ABA = aba; SUB = 'todos'; ORD = { c: col, d: -1 }; LIM = 150; tabela(); R.abas.scrollIntoView({ behavior: 'smooth' }); } }, 'Ver a lista inteira →'));
+        return b;
+      };
+      troca(R.mapa,
+        bloco('Os 10 mais vendidos', vezes ? 'Em quantos pedidos diferentes o produto saiu. Ao lado, o valor vendido.' : 'Pelo valor vendido em pedidos. Ao lado, em quantos pedidos.',
+          vezes ? r => r.a.peds.size : r => r.a.vV, r => vezes ? '<b>' + nInt(r.a.peds.size) + '</b> <small>' + rs(r.a.vV) + '</small>' : '<b>' + rs(r.a.vV) + '</b> <small>' + nInt(r.a.peds.size) + 'x</small>', null, 'vendidos', vezes ? 'nven' : 'ven'),
+        bloco('Os 10 mais perdidos', vezes ? 'Em quantas cotações diferentes o produto foi perdido. Ao lado, o valor perdido.' : 'Pelo valor das cotações perdidas. Ao lado, em quantas cotações.',
+          vezes ? r => r.a.pc.size : r => r.a.pV, r => vezes ? '<b>' + nInt(r.a.pc.size) + '</b> <small>' + rs(r.a.pV) + '</small>' : '<b>' + rs(r.a.pV) + '</b> <small>' + nInt(r.a.pc.size) + 'x</small>', 'var(--gp-perdido)', 'perdidos', vezes ? 'nper' : 'per'));
     }
 
     function tabela() {
       if (!abasVisiveis().includes(ABA)) ABA = 'vendidos';
       const def = ABAS[ABA], cols = def[1];
       troca(R.abas, abasVisiveis().map(a => el('button', { class: a === ABA ? 'on' : '', onclick: () => { ABA = a; ORD = null; LIM = 150; tabela(); } }, ABAS[a][0])));
-      R.explica.textContent = def[4];
-      const rows = linhasProd(ABA).filter(def[2]);
+      if (ABA !== 'perdidos') SUB = 'todos';
+      R.sub2.setAttribute('style', ABA === 'perdidos' ? 'margin:0 0 8px' : 'display:none');
+      troca(R.sub2, ABA === 'perdidos' ? el('div', { class: 'gp-seg', style: 'flex-wrap:wrap;max-width:100%' }, Object.keys(SUBS).map(x => el('button', { class: x === SUB ? 'on' : '', onclick: () => { SUB = x; ORD = x === 'todos' ? null : { c: 'nper', d: -1 }; LIM = 150; tabela(); } }, SUBS[x][0]))) : null);
+      R.explica.textContent = SUB === 'todos' ? def[4] : SUBS[SUB][2];
+      const rows = linhasProd(ABA).filter(def[2]).filter(SUBS[SUB][1]);
       const o = ORD || { c: def[3], d: -1 };
       rows.sort((a, b) => { const x = C[o.c][2](a), y = C[o.c][2](b); return (typeof x === 'string' ? String(x).localeCompare(String(y), 'pt-BR') : x - y) * o.d; });
       troca(R.tab,
         el('thead', {}, el('tr', {}, cols.map(c => el('th', { title: 'Clique para ordenar', onclick: () => { ORD = { c, d: ORD && ORD.c === c ? -ORD.d : (c === 'prod' ? 1 : -1) }; tabela(); } }, C[c][0] + (o.c === c ? (o.d < 0 ? ' ↓' : ' ↑') : ''))))),
-        el('tbody', {}, rows.slice(0, LIM).map(r => el('tr', { onclick: () => detalhe(r) }, cols.map(c => el('td', {}, C[c][1](r)))))));
+        el('tbody', {}, rows.slice(0, LIM).map(r => el('tr', { onclick: () => detalhe(r) }, cols.map(c => el('td', c === 'prod' || c === 'mot' ? {} : { style: 'white-space:nowrap' }, C[c][1](r)))))));
       R.conta.textContent = nInt(Math.min(LIM, rows.length)) + ' de ' + nInt(rows.length) + ' produtos · clique numa linha para ver cada cotação, o comentário do vendedor e o estoque por filial';
       R.mais.style.display = rows.length > LIM ? '' : 'none';
       R.mais.onclick = () => { LIM += 300; tabela(); };
       R.csv.onclick = () => {
         const linhas = [cols.map(c => C[c][0]).concat(['Descrição', 'Família', 'Empresa']).join(';')].concat(rows.map(r => cols.map(c => { const v = C[c][2](r); return typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).concat(['"' + r.p[1].replace(/"/g, '""') + '"', '"' + r.p[2] + '"', '"' + M.empresas[r.p[4]] + '"']).join(';')));
-        const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' })), download: 'gestao-produtos-' + ABA + '.csv' }); document.body.append(a); a.click(); a.remove();
+        const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' })), download: 'gestao-produtos-' + ABA + (SUB === 'todos' ? '' : '-' + SUB) + '.csv' }); document.body.append(a); a.click(); a.remove();
       };
     }
 
@@ -292,6 +339,7 @@
       el('li', {}, 'Cotado, ganho, perdido e em aberto vêm dos itens das cotações. Cotação revisada conta uma vez (vale a última) e cotação excluída não entra.'),
       el('li', {}, 'Vendido vem dos itens de pedido com nota de venda. Ficam de fora importação, remessas, transferências e o que é faturado entre as empresas do grupo' + (M.fora ? ': ' + nInt(M.fora.itens) + ' itens, ' + rs(M.fora.valor) + '.' : '.')),
       M.provisorio && M.provisorio.itens ? el('li', {}, nInt(M.provisorio.itens) + ' itens estavam com o preço provisório de R$ 99.999 por unidade (' + rs(M.provisorio.valor) + '). Contam como item cotado, mas com valor zero.') : null,
+      el('li', {}, 'Vezes vendido conta pedidos diferentes; vezes perdido conta cotações diferentes em que o produto foi perdido. Itens sem código ficam fora do mapa.'),
       el('li', {}, 'Estoque é a posição do dia da leitura, não a do dia da cotação. O prazo ofertado é o texto do campo Entrega de cada item.'),
       el('li', {}, 'Motivo da perda: o marcado no Easy (Preço ou Prazo) vale primeiro; nos demais, vale o que está escrito no follow-up, classificado por palavras-chave.'),
       carteira() ? null : el('li', {}, 'Carteira: gerente da conta pela lista oficial de clientes, por CNPJ. “Equipe” é a equipe interna; “Fora da lista” é cliente que não está na lista.')));
